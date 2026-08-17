@@ -1,0 +1,1352 @@
+{
+  "info": {
+    "name": "Tournment API",
+    "description": "Football tournament API — teams, match results, and an auto-generated leaderbord.\n\n## Setup\n1. Start the server: `npm run dev` (defaults to port 3000).\n2. Select the **Tournment - Local** environment, or rely on the collection variable `baseUrl`.\n\n## Variables\n| Variable | Purpose |\n| --- | --- |\n| `baseUrl` | Server origin, e.g. `http://localhost:3000` |\n| `team1Id` | Captured automatically by *Create team (team 1)* |\n| `team2Id` | Captured automatically by *Create team (team 2)* |\n| `team3Id` | Captured automatically by *Create team (team 3)* |\n| `matchId` | Captured automatically by *Create match (non-draw)* |\n\nRun the requests top to bottom (or use the Collection Runner): the create-team requests store their ids and *Create match* stores its `matchId`, so every downstream request works without editing anything by hand.\n\n## Tournament rules the API enforces\n- **Every pair plays exactly once.** A repeat fixture is rejected with `409`, in either team order.\n- **The score must agree with the result.** A `non-draw` needs different goal counts and a `winnerTeamId` equal to the higher-scoring team; a `draw` needs equal goals and no winner.\n- **A match's pairing is immutable.** `PATCH /api/matches/:id` edits the result only — sending `team1Id` or `team2Id` is a `400`.\n- **Points:** win `3`, draw `1`, loss `0`. Leaderbord rows are generated on create and regenerated on update.\n\nBecause each pair may only meet once, the collection uses three teams: teams 1 & 2 play the decided match, and teams 1 & 3 play the draw.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "team1Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "team2Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "team3Id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "matchId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Liveness probe. Returns `{ status, uptime }` and is not under `/api`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/health",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["health"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"ok\",\n  \"uptime\": 12.345\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Teams",
+      "item": [
+        {
+          "name": "List teams",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/teams",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "teams"]
+            },
+            "description": "All teams, sorted by name ascending. Feeds the team dropdown used when adding a match result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('returns an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "[\n  {\n    \"_id\": \"6710a1b2c3d4e5f601234567\",\n    \"name\": \"Al Ahli\",\n    \"createdAt\": \"2026-08-17T09:00:00.000Z\",\n    \"updatedAt\": \"2026-08-17T09:00:00.000Z\",\n    \"__v\": 0\n  },\n  {\n    \"_id\": \"6710a1b2c3d4e5f601234568\",\n    \"name\": \"Al Hilal\",\n    \"createdAt\": \"2026-08-17T09:01:00.000Z\",\n    \"updatedAt\": \"2026-08-17T09:01:00.000Z\",\n    \"__v\": 0\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Create team (team 1)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"teamName\": \"Al Ahli\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/teams",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "teams"]
+            },
+            "description": "Creates a team and saves its `_id` into the `team1Id` collection variable.\n\n`teamName` is required and must be a non-empty string; it is trimmed before saving. The legacy key `name` is also accepted. Team names are unique."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const team = pm.response.json();",
+                  "  pm.collectionVariables.set('team1Id', team._id);",
+                  "  pm.test('has an _id', () => pm.expect(team._id).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"teamName\": \"Al Ahli\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams"]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"name\": \"Al Ahli\",\n  \"_id\": \"6710a1b2c3d4e5f601234567\",\n  \"createdAt\": \"2026-08-17T09:00:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:00:00.000Z\",\n  \"__v\": 0\n}"
+            },
+            {
+              "name": "400 Missing teamName",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams"]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"\\\"teamName\\\" is required and must be a non-empty string\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create team (team 2)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"teamName\": \"Al Hilal\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/teams",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "teams"]
+            },
+            "description": "Creates a second team and saves its `_id` into the `team2Id` collection variable, so the match requests have two distinct opponents."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const team = pm.response.json();",
+                  "  pm.collectionVariables.set('team2Id', team._id);",
+                  "  pm.test('has an _id', () => pm.expect(team._id).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"teamName\": \"Al Hilal\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams"]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"name\": \"Al Hilal\",\n  \"_id\": \"6710a1b2c3d4e5f601234568\",\n  \"createdAt\": \"2026-08-17T09:01:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:01:00.000Z\",\n  \"__v\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create team (team 3)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"teamName\": \"Al Nassr\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/teams",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "teams"]
+            },
+            "description": "Creates a third team and saves its `_id` into `team3Id`.\n\nA third team is needed because every pair may only play once: teams 1 & 2 play the decided match, so the draw is played by teams 1 & 3."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const team = pm.response.json();",
+                  "  pm.collectionVariables.set('team3Id', team._id);",
+                  "  pm.test('has an _id', () => pm.expect(team._id).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"teamName\": \"Al Nassr\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams"]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"name\": \"Al Nassr\",\n  \"_id\": \"6710a1b2c3d4e5f601234569\",\n  \"createdAt\": \"2026-08-17T09:02:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:02:00.000Z\",\n  \"__v\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Rename team",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"teamName\": \"Al Ahli SC\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/teams/{{team1Id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "teams", "{{team1Id}}"],
+              "variable": [
+                {
+                  "key": "team1Id",
+                  "value": "{{team1Id}}",
+                  "description": "Mongo ObjectId of the team to rename."
+                }
+              ]
+            },
+            "description": "Renames a team. Matches reference teams by id, so a rename needs no cascade.\n\nErrors: `400` invalid/empty `teamName`, `404` unknown or malformed id, `409` the name is already taken."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('name was updated', () => pm.expect(pm.response.json().name).to.eql('Al Ahli SC'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"teamName\": \"Al Ahli SC\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams/{{team1Id}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams", "{{team1Id}}"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"_id\": \"6710a1b2c3d4e5f601234567\",\n  \"name\": \"Al Ahli SC\",\n  \"createdAt\": \"2026-08-17T09:00:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:05:00.000Z\",\n  \"__v\": 0\n}"
+            },
+            {
+              "name": "404 Team not found",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"teamName\": \"Ghost FC\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams/000000000000000000000000",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams", "000000000000000000000000"]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"Team not found\"\n}"
+            },
+            {
+              "name": "409 Duplicate name",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"teamName\": \"Al Hilal\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/teams/{{team1Id}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "teams", "{{team1Id}}"]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"A team named \\\"Al Hilal\\\" already exists\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Matches",
+      "item": [
+        {
+          "name": "List matches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "All matches, newest first. `team1Id`, `team2Id`, and `winnerTeamId` are populated with the team `name`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('returns an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "[\n  {\n    \"_id\": \"6710b1b2c3d4e5f601234570\",\n    \"team1Id\": {\n      \"_id\": \"6710a1b2c3d4e5f601234567\",\n      \"name\": \"Al Ahli\"\n    },\n    \"team2Id\": {\n      \"_id\": \"6710a1b2c3d4e5f601234568\",\n      \"name\": \"Al Hilal\"\n    },\n    \"result\": \"non-draw\",\n    \"winnerTeamId\": {\n      \"_id\": \"6710a1b2c3d4e5f601234567\",\n      \"name\": \"Al Ahli\"\n    },\n    \"team1Goals\": 3,\n    \"team2Goals\": 1,\n    \"createdAt\": \"2026-08-17T09:10:00.000Z\",\n    \"updatedAt\": \"2026-08-17T09:10:00.000Z\",\n    \"__v\": 0\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Create match (non-draw)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team2Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team1Id}}\",\n  \"team1Goals\": 3,\n  \"team2Goals\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Records a decided match between teams 1 and 2, and saves its `_id` into `matchId` for the PATCH request. Creating the match also generates its leaderbord rows.\n\n### Body\n| Field | Rule |\n| --- | --- |\n| `team1Id` | Required, valid ObjectId of an existing team |\n| `team2Id` | Required, valid ObjectId, must differ from `team1Id` |\n| `result` | Required, `draw` or `non-draw` |\n| `winnerTeamId` | Required when `result` is `non-draw`; must equal `team1Id` or `team2Id`, **and** must be the team that scored more goals. Must be omitted on a `draw` |\n| `team1Goals` | Required integer ≥ 0 |\n| `team2Goals` | Required integer ≥ 0 |\n\nThe score has to agree with the result: a `non-draw` needs different goal counts, a `draw` needs equal ones. Here 3–1 to team 1 matches `winnerTeamId: team1Id`.\n\nThe pairing must also be new — re-running this request against the same two teams returns `409`.\n\nRun the create-team requests first so `{{team1Id}}` and `{{team2Id}}` are populated."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const match = pm.response.json();",
+                  "  pm.collectionVariables.set('matchId', match._id);",
+                  "  pm.test('result is non-draw', () => pm.expect(match.result).to.eql('non-draw'));",
+                  "  pm.test('winner was recorded', () => pm.expect(match.winnerTeamId).to.eql(pm.collectionVariables.get('team1Id')));",
+                  "  pm.test('winner outscored the loser', () => pm.expect(match.team1Goals).to.be.above(match.team2Goals));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team2Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team1Id}}\",\n  \"team1Goals\": 3,\n  \"team2Goals\": 1\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"team1Id\": \"6710a1b2c3d4e5f601234567\",\n  \"team2Id\": \"6710a1b2c3d4e5f601234568\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"6710a1b2c3d4e5f601234567\",\n  \"team1Goals\": 3,\n  \"team2Goals\": 1,\n  \"_id\": \"6710b1b2c3d4e5f601234570\",\n  \"createdAt\": \"2026-08-17T09:10:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:10:00.000Z\",\n  \"__v\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create match (draw)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"draw\",\n  \"team1Goals\": 2,\n  \"team2Goals\": 2\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Records a drawn match, played by teams 1 and 3 — teams 1 and 2 have already met in the previous request, and a pair may only play once.\n\nTwo rules apply to a draw: omit `winnerTeamId` entirely (a non-null value is a `400`), and the goal counts must be equal."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "  const match = pm.response.json();",
+                  "  pm.test('result is draw', () => pm.expect(match.result).to.eql('draw'));",
+                  "  pm.test('no winner', () => pm.expect(match.winnerTeamId).to.eql(null));",
+                  "  pm.test('goals are level', () => pm.expect(match.team1Goals).to.eql(match.team2Goals));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"draw\",\n  \"team1Goals\": 2,\n  \"team2Goals\": 2\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"team1Id\": \"6710a1b2c3d4e5f601234567\",\n  \"team2Id\": \"6710a1b2c3d4e5f601234569\",\n  \"result\": \"draw\",\n  \"winnerTeamId\": null,\n  \"team1Goals\": 2,\n  \"team2Goals\": 2,\n  \"_id\": \"6710b1b2c3d4e5f601234571\",\n  \"createdAt\": \"2026-08-17T09:20:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:20:00.000Z\",\n  \"__v\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create match — 400 team plays itself",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team1Id}}\",\n  \"result\": \"draw\",\n  \"team1Goals\": 0,\n  \"team2Goals\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Negative case: the same team on both sides is rejected before any DB write."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('explains the clash', () => pm.expect(pm.response.json().error).to.include('cannot play against itself'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team1Id}}\",\n  \"result\": \"draw\",\n  \"team1Goals\": 0,\n  \"team2Goals\": 0\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"A team cannot play against itself\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create match — 400 draw with a winner",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"draw\",\n  \"winnerTeamId\": \"{{team1Id}}\",\n  \"team1Goals\": 2,\n  \"team2Goals\": 2\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Negative case: a draw must not carry a `winnerTeamId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('rejects the winner', () => pm.expect(pm.response.json().error).to.include('draw cannot have'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"draw\",\n  \"winnerTeamId\": \"{{team1Id}}\",\n  \"team1Goals\": 2,\n  \"team2Goals\": 2\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"A draw cannot have a \\\"winnerTeamId\\\"\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create match — 404 unknown team",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"000000000000000000000000\",\n  \"result\": \"draw\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Negative case: ids are well-formed but no such team exists. The error lists every missing id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('names the missing team', () => pm.expect(pm.response.json().error).to.include('Team not found'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "404 Not Found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team1Id}}\",\n  \"team2Id\": \"000000000000000000000000\",\n  \"result\": \"draw\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 1\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"Team not found: 000000000000000000000000\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create match — 400 winner did not outscore",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team2Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 4\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Negative case: the declared winner scored fewer goals than the opponent (1 vs 4), so the score contradicts `winnerTeamId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('demands the higher scorer', () => pm.expect(pm.response.json().error).to.include('scored more goals'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team2Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 4\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"\\\"winnerTeamId\\\" must be the team that scored more goals\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create match — 400 non-draw with level scores",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team2Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 2,\n  \"team2Goals\": 2\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Negative case: a `non-draw` cannot end level on goals. The mirror rule — a `draw` with unequal goals — returns `\"A draw must have equal goals for both teams\"`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('rejects level scores', () => pm.expect(pm.response.json().error).to.include('different goal counts'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team2Id}}\",\n  \"team2Id\": \"{{team3Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 2,\n  \"team2Goals\": 2\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"A non-draw must have different goal counts for each team\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create match — 409 pair already played",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team2Id}}\",\n  \"team2Id\": \"{{team1Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 5,\n  \"team2Goals\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches"]
+            },
+            "description": "Negative case: teams 1 and 2 already met in *Create match (non-draw)*. Note the ids are **swapped** here — the pairing check ignores which side each team was listed on, so this is still a `409`.\n\nRun *Create match (non-draw)* first, or this returns `201` instead."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('names the clash', () => pm.expect(pm.response.json().error).to.include('already played each other'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "409 Conflict",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team2Id}}\",\n  \"team2Id\": \"{{team1Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 5,\n  \"team2Goals\": 0\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches"]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"These two teams have already played each other\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update match result",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 0,\n  \"team2Goals\": 2\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches/{{matchId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches", "{{matchId}}"],
+              "variable": [
+                {
+                  "key": "matchId",
+                  "value": "{{matchId}}",
+                  "description": "Mongo ObjectId of the match whose result is being rewritten."
+                }
+              ]
+            },
+            "description": "Rewrites a match's result, flipping the 3–1 win for team 1 into a 0–2 win for team 2. The match's leaderbord rows are deleted and rebuilt, so the standings move with it — check *Get leaderbord* before and after.\n\nOnly the result is editable. The body takes `result`, `winnerTeamId`, `team1Goals`, and `team2Goals`; all four are required, and the same score-consistency rules as create apply. `team1Goals`/`team2Goals` stay in the stored team order — team 1 of the match, not of your body.\n\nErrors: `400` inconsistent score or an attempt to send `team1Id`/`team2Id`, `404` unknown or malformed match id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const match = pm.response.json();",
+                  "  pm.test('winner is now team 2', () => pm.expect(match.winnerTeamId).to.eql(pm.collectionVariables.get('team2Id')));",
+                  "  pm.test('score was rewritten', () => {",
+                  "    pm.expect(match.team1Goals).to.eql(0);",
+                  "    pm.expect(match.team2Goals).to.eql(2);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 0,\n  \"team2Goals\": 2\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches/{{matchId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches", "{{matchId}}"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"_id\": \"6710b1b2c3d4e5f601234570\",\n  \"team1Id\": \"6710a1b2c3d4e5f601234567\",\n  \"team2Id\": \"6710a1b2c3d4e5f601234568\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"6710a1b2c3d4e5f601234568\",\n  \"team1Goals\": 0,\n  \"team2Goals\": 2,\n  \"createdAt\": \"2026-08-17T09:10:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:30:00.000Z\",\n  \"__v\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update match result — to a draw",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"result\": \"draw\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches/{{matchId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches", "{{matchId}}"]
+            },
+            "description": "Downgrades a decided match to a draw: omit `winnerTeamId` and level the goals. Both teams' leaderbord rows are rebuilt at 1 point each."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "  const match = pm.response.json();",
+                  "  pm.test('result is draw', () => pm.expect(match.result).to.eql('draw'));",
+                  "  pm.test('winner was cleared', () => pm.expect(match.winnerTeamId).to.eql(null));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"result\": \"draw\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 1\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches/{{matchId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches", "{{matchId}}"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"_id\": \"6710b1b2c3d4e5f601234570\",\n  \"team1Id\": \"6710a1b2c3d4e5f601234567\",\n  \"team2Id\": \"6710a1b2c3d4e5f601234568\",\n  \"result\": \"draw\",\n  \"winnerTeamId\": null,\n  \"team1Goals\": 1,\n  \"team2Goals\": 1,\n  \"createdAt\": \"2026-08-17T09:10:00.000Z\",\n  \"updatedAt\": \"2026-08-17T09:35:00.000Z\",\n  \"__v\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update match — 400 re-pairing attempt",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team1Id\": \"{{team3Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 0,\n  \"team2Goals\": 2\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches/{{matchId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches", "{{matchId}}"]
+            },
+            "description": "Negative case: the pairing is fixed once the match exists, so sending `team1Id` (or `team2Id`) is rejected outright rather than silently ignored."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('refuses the re-pairing', () => pm.expect(pm.response.json().error).to.include('cannot be changed'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"team1Id\": \"{{team3Id}}\",\n  \"result\": \"non-draw\",\n  \"winnerTeamId\": \"{{team2Id}}\",\n  \"team1Goals\": 0,\n  \"team2Goals\": 2\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches/{{matchId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches", "{{matchId}}"]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"\\\"team1Id\\\" cannot be changed; only the result of a match is editable\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update match — 404 unknown match",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"result\": \"draw\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/matches/000000000000000000000000",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "matches", "000000000000000000000000"]
+            },
+            "description": "Negative case: no match has this id. A malformed (non-ObjectId) id gives the same `404`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('says match not found', () => pm.expect(pm.response.json().error).to.eql('Match not found'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "404 Not Found",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"result\": \"draw\",\n  \"team1Goals\": 1,\n  \"team2Goals\": 1\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/matches/000000000000000000000000",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "matches", "000000000000000000000000"]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"Match not found\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Leaderbord",
+      "item": [
+        {
+          "name": "Get leaderbord",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaderbord",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leaderbord"]
+            },
+            "description": "Standings as a `{ teamName, points, goals }` view, ordered best-first: points descending, with goals as the tie-break.\n\nPoints per match: win `3`, draw `1`, loss `0`. Rows are generated when a match is created and rebuilt when its result is updated, so there is no write endpoint here.\n\nNote the spelling: the path is `/api/leaderbord`, not `/leaderboard`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "const rows = pm.response.json();",
+                  "pm.test('returns an array', () => pm.expect(rows).to.be.an('array'));",
+                  "pm.test('rows expose teamName, points and goals', () => {",
+                  "  rows.forEach((row) => pm.expect(Object.keys(row).sort()).to.eql(['goals', 'points', 'teamName']));",
+                  "});",
+                  "pm.test('ordered by points descending', () => {",
+                  "  const points = rows.map((row) => row.points);",
+                  "  pm.expect(points).to.eql([...points].sort((a, b) => b - a));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/leaderbord",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "leaderbord"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "[\n  {\n    \"teamName\": \"Al Ahli\",\n    \"points\": 4,\n    \"goals\": 5\n  },\n  {\n    \"teamName\": \"Al Nassr\",\n    \"points\": 1,\n    \"goals\": 2\n  },\n  {\n    \"teamName\": \"Al Hilal\",\n    \"points\": 0,\n    \"goals\": 1\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Get leaderbord (sorted by goals)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaderbord?sortBy=goals",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leaderbord"],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "goals",
+                  "description": "Primary sort column: `points` (default) or `goals`. The other column breaks ties."
+                }
+              ]
+            },
+            "description": "Same standings ranked by goals scored instead of points, with points as the tie-break. `sortBy` accepts only `points` or `goals`; anything else is a `400`, and omitting it defaults to `points`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "const rows = pm.response.json();",
+                  "pm.test('ordered by goals descending', () => {",
+                  "  const goals = rows.map((row) => row.goals);",
+                  "  pm.expect(goals).to.eql([...goals].sort((a, b) => b - a));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/leaderbord?sortBy=goals",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "leaderbord"],
+                  "query": [{ "key": "sortBy", "value": "goals" }]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "[\n  {\n    \"teamName\": \"Al Ahli\",\n    \"points\": 4,\n    \"goals\": 5\n  },\n  {\n    \"teamName\": \"Al Nassr\",\n    \"points\": 1,\n    \"goals\": 2\n  },\n  {\n    \"teamName\": \"Al Hilal\",\n    \"points\": 0,\n    \"goals\": 1\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Get leaderbord — 400 bad sortBy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaderbord?sortBy=wins",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leaderbord"],
+              "query": [{ "key": "sortBy", "value": "wins" }]
+            },
+            "description": "Negative case: an unsupported sort column is rejected rather than silently falling back to the default."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('lists the allowed columns', () => pm.expect(pm.response.json().error).to.include('points, goals'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/leaderbord?sortBy=wins",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "leaderbord"],
+                  "query": [{ "key": "sortBy", "value": "wins" }]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"\\\"sortBy\\\" must be one of: points, goals\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Errors",
+      "item": [
+        {
+          "name": "Unknown route",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/does-not-exist",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "does-not-exist"]
+            },
+            "description": "Any unmatched path falls through to the `notFound` middleware, which answers `404 { \"error\": \"Not found\" }`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('generic not-found body', () => pm.expect(pm.response.json().error).to.eql('Not found'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "404 Not Found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/does-not-exist",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "does-not-exist"]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"Not found\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
